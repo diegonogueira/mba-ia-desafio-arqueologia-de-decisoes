@@ -1,0 +1,56 @@
+@startuml horalis-c3
+!pragma charset UTF-8
+!include <C4/C4_Component>
+
+title Horalis - C3 - Componentes da aplicação (estado atual)
+
+LAYOUT_TOP_DOWN()
+
+Container_Ext(nginx, "Servidor web", "nginx 1.27")
+
+Container_Boundary(app, "Aplicação (PHP-FPM 8.2, Laravel 10)") {
+    Component(painel, "Controllers do painel", "Laravel, Blade", "Login, agenda, agendamentos, pacientes, profissionais, anexos e lista de espera")
+    Component(api, "Controllers da API v1", "Laravel, JSON", "Token, horários livres e agendamentos do paciente")
+    Component(auth, "Autenticação", "Sessão do Laravel e Sanctum", "Sessão no painel, token opaco na API")
+    Component(tenancy, "Tenancy", "IdentificarTenant, TenantContext, TenantScope", "Define a clínica da requisição e filtra as consultas")
+    Component(disponibilidade, "Disponibilidade", "Serviço PHP", "Horários livres, conflitos, bloqueios e feriados")
+    Component(anexos, "ArmazenamentoAnexos", "Serviço PHP, Flysystem", "Grava anexos e gera a URL temporária")
+    Component(eventos, "Evento de status", "Eventos do Laravel", "AgendamentoStatusAlterado e seus listeners: log e lista de espera")
+    Component(models, "Models", "Eloquent", "Entidades, escopo por tenant_id e campos cifrados")
+    Component(cripto, "HashCpf", "HMAC-SHA256", "Hash com chave para buscar por CPF")
+    Component(erros, "Tratador de exceções", "Laravel, SDK do Sentry", "Encaminha exceções não tratadas")
+}
+
+ContainerDb_Ext(postgres, "Banco de dados", "PostgreSQL 16")
+ContainerDb_Ext(redis, "Redis", "Redis 7")
+ContainerDb_Ext(s3, "Armazenamento de anexos", "S3")
+System_Ext(sentry, "Sentry", "Monitoramento de erros")
+
+Rel(nginx, painel, "Rotas web", "FastCGI")
+Rel(nginx, api, "Rotas /api/v1", "FastCGI")
+Rel(painel, auth, "Exige sessão")
+Rel(api, auth, "Exige token")
+Rel(painel, tenancy, "Passa pelo middleware")
+Rel(api, tenancy, "Passa pelo middleware")
+Rel(painel, disponibilidade, "Verifica bloqueio e conflito")
+Rel(api, disponibilidade, "Consulta horários e conflitos")
+Rel(painel, anexos, "Envia anexos e pede a URL de download")
+Rel(painel, cripto, "Busca paciente por CPF")
+Rel(painel, models, "Lê e grava")
+Rel(api, models, "Lê e grava")
+Rel(disponibilidade, models, "Consulta a agenda")
+Rel(anexos, models, "Registra o anexo")
+Rel(models, eventos, "Dispara ao mudar o status")
+Rel(eventos, models, "Atualiza a lista de espera")
+Rel(models, tenancy, "Aplica o escopo da clínica")
+Rel(tenancy, models, "Carrega a clínica")
+Rel(models, cripto, "Gera o hash ao salvar")
+Rel(auth, redis, "Sessões", "RESP/TCP")
+Rel(api, redis, "Limite de requisições", "RESP/TCP")
+Rel(auth, models, "Usuário e token")
+Rel(models, postgres, "Lê e grava", "SQL/TCP")
+Rel(anexos, s3, "Grava arquivos", "API S3/HTTP(S)")
+Rel(erros, sentry, "Reporta exceções", "HTTPS")
+
+SHOW_LEGEND()
+@enduml
